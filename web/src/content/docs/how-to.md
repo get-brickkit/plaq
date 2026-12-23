@@ -8,6 +8,8 @@ Install plaq with Cargo. You need a Rust toolchain from [rustup.rs](https://rust
 cargo install --git https://github.com/get-brickkit/plaq
 ```
 
+The build needs a C compiler, for the Oniguruma regex library.
+
 Cargo builds one binary with the fonts, themes and looks inside. Prebuilt binaries are not published yet.
 
 Check the install.
