@@ -1,6 +1,6 @@
 # plaq
 
-Render code to a PNG for posts and docs, in Brick's brand style or any [ray.so](https://ray.so) theme. One Rust binary with the fonts and themes inside: no browser, no network, about 0.3 s an image.
+Render code to a PNG for posts and docs, in Brick's brand style or any [ray.so](https://ray.so) theme. One Rust binary with the fonts and themes inside: no browser, no network, about 0.05 s an image.
 
 ![The brick theme](assets/examples/brick.png)
 
@@ -9,6 +9,8 @@ Render code to a PNG for posts and docs, in Brick's brand style or any [ray.so](
 ```sh
 cargo install --git https://github.com/get-brickkit/plaq
 ```
+
+The build needs a C compiler, for the Oniguruma regex library.
 
 ## Use
 
@@ -87,7 +89,7 @@ plaq reads the first of `./plaq.json`, `$XDG_CONFIG_HOME/plaq/config.json` and `
 
 ## How it works
 
-[syntect](https://github.com/trishume/syntect) tokenizes the code with TextMate grammars. Each theme becomes a syntect theme through ray.so's own scope-to-color rules (`data/rayso-scopes.json`), so a keyword gets the color ray.so gives keywords. The window is laid out as SVG, with ray.so's sizes and a look read from `looks/*.json`, and [resvg](https://github.com/linebender/resvg) turns it into a PNG. Text is drawn as glyph outlines read with `skrifa`, one per character on the monospace grid, so `===` stays three glyphs as ray.so shows it.
+[syntect](https://github.com/trishume/syntect) tokenizes the code with TextMate grammars. Each theme becomes a syntect theme through ray.so's own scope-to-color rules (`data/rayso-scopes.json`), so a keyword gets the color ray.so gives keywords. The window is laid out as SVG, with ray.so's sizes and a look read from `looks/*.json`, and [resvg](https://github.com/linebender/resvg) turns it into pixels. The dither and the box-shadows are painted directly (`src/backdrop.rs`). Text is drawn as glyph outlines read with `skrifa`, one per character on the monospace grid, so `===` stays three glyphs as ray.so shows it.
 
 ## Develop
 

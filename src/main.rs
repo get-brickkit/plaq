@@ -1,3 +1,4 @@
+mod backdrop;
 mod color;
 mod config;
 mod expr;
