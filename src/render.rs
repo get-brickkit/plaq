@@ -117,7 +117,11 @@ pub fn svg(o: &Options) -> Result<Drawing, String> {
     };
     let win_w = (2.0 * st.pad_x + (gutter + cols as f32 * adv).max(28.0 * adv)).max(title_room);
     let win_h = st.bar + st.pad_top + lines.len() as f32 * st.line + st.pad_bottom;
-    let (w, h) = (win_w + 2.0 * p, win_h + 2.0 * p);
+    // The page ends on a whole pixel, with the window taking up the rest: a background that covers
+    // only part of the last row or column would leave it see-through.
+    let snap = |v: f32| (v * o.scale).ceil() / o.scale;
+    let (w, h) = (snap(win_w + 2.0 * p), snap(win_h + 2.0 * p));
+    let (win_w, win_h) = (w - 2.0 * p, h - 2.0 * p);
     let (wx, wy) = (p, p);
     let r = st.radius;
 
@@ -154,14 +158,12 @@ pub fn svg(o: &Options) -> Result<Drawing, String> {
             Background::Dither | Background::Solid(_) | Background::Custom => {}
         }
         s.push_str("</defs>");
-        // One px past the page, whose size may end inside a pixel: a part-covered edge would show through.
-        let (bw, bh) = (w + 1.0, h + 1.0);
         match look.background {
             Background::Gradient => {
-                let _ = write!(s, r#"<rect width="{bw}" height="{bh}" fill="url(#bg)"/>"#);
+                let _ = write!(s, r#"<rect width="{w}" height="{h}" fill="url(#bg)"/>"#);
             }
             Background::Solid(c) => {
-                let _ = write!(s, r#"<rect width="{bw}" height="{bh}" {}/>"#, c.fill());
+                let _ = write!(s, r#"<rect width="{w}" height="{h}" {}/>"#, c.fill());
             }
             Background::Dither | Background::Custom => {}
         }
@@ -300,7 +302,7 @@ pub fn svg(o: &Options) -> Result<Drawing, String> {
 
 pub fn png(o: &Options) -> Result<Vec<u8>, String> {
     let d = svg(o)?;
-    let (pw, ph) = ((d.w * o.scale).ceil() as u32, (d.h * o.scale).ceil() as u32);
+    let (pw, ph) = ((d.w * o.scale).round() as u32, (d.h * o.scale).round() as u32);
     let mut pixmap = Pixmap::new(pw, ph).ok_or("image too large")?;
     if o.background && matches!(d.look.background, Background::Dither) {
         let dark = o.theme.is_dark(o.dark);
@@ -380,6 +382,20 @@ mod tests {
             for dark in [true, false] {
                 let png = png(&Options { dark: Some(dark), ..opts(theme) }).unwrap();
                 assert_eq!(png[..4], PNG, "{}", theme.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_background_reaches_the_last_pixel() {
+        for theme in THEMES.iter() {
+            for scale in [1.0, 1.5, 2.0] {
+                let p = Pixmap::decode_png(&png(&Options { scale, ..opts(theme) }).unwrap()).unwrap();
+                let (w, h) = (p.width(), p.height());
+                let edge = (0..w).map(|x| (x, h - 1)).chain((0..h).map(|y| (w - 1, y)));
+                for (x, y) in edge {
+                    assert_eq!(p.pixel(x, y).unwrap().alpha(), 255, "{} at {scale}: {x},{y} of {w}x{h}", theme.id);
+                }
             }
         }
     }
