@@ -13,10 +13,16 @@ resvg = { version = "0.51", default-features = false, features = ["raster-images
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
+syntect = { version = "5.3", default-features = false, features = ["parsing"] }
+png = { version = "0.18", features = ["zlib-rs"] }
 skrifa = "0.50"
-two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 rustybuzz = "0.20.1"
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
+
+# Oniguruma compiles the grammars' regexes about ten times faster than fancy-regex and syntect
+# prefers it when it has both, but it is C, which wasm32-unknown-unknown can't build.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+syntect = { version = "5.3", default-features = false, features = ["regex-onig"] }
 
 [profile.release]
 lto = true

@@ -153,8 +153,16 @@ struct Path<'a> {
 
 impl Path<'_> {
     fn pt(&mut self, x: f32, y: f32) {
-        let _ = write!(self.d, "{:.2} {:.2} ", self.x + x * self.scale, self.y - y * self.scale);
+        push_hundredths(self.d, self.x + x * self.scale);
+        push_hundredths(self.d, self.y - y * self.scale);
     }
+}
+
+/// Appends `v` with two decimals and a space, as `{:.2} ` does but without its
+/// exact-digits work: a page has tens of thousands of these.
+fn push_hundredths(d: &mut String, v: f32) {
+    let n = (v as f64 * 100.0).round_ties_even() as i64;
+    let _ = write!(d, "{}{}.{:02} ", if n < 0 { "-" } else { "" }, n.unsigned_abs() / 100, n.unsigned_abs() % 100);
 }
 
 impl OutlinePen for Path<'_> {
@@ -179,5 +187,20 @@ impl OutlinePen for Path<'_> {
     }
     fn close(&mut self) {
         self.d.push('Z');
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hundredths_read_as_two_decimals() {
+        for i in -40_000..40_000 {
+            let v = i as f32 * 0.037;
+            let mut d = String::new();
+            push_hundredths(&mut d, v);
+            assert_eq!(d.trim_end().parse::<f32>().unwrap(), format!("{v:.2}").parse::<f32>().unwrap(), "{v}");
+        }
     }
 }

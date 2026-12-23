@@ -1,11 +1,13 @@
 //! Lays out a ray.so-style window as SVG and rasterizes it with resvg.
 //! Sizes follow ray.so's CSS: 15px code on a 22.5px line, an 18px-radius window, 14px controls.
 
+use crate::backdrop::{self, Rect};
 use crate::color::{self, Rgba};
 use crate::fonts::{self, Font};
 use crate::frames::{self, Background};
 use crate::looks;
 use crate::theme::{Frame, Theme};
+use resvg::tiny_skia::{Pixmap, Transform};
 use std::fmt::Write;
 use std::sync::LazyLock;
 use syntect::easy::HighlightLines;
@@ -59,7 +61,17 @@ pub fn parse_ranges(spec: &str) -> Result<Vec<(usize, usize)>, String> {
         .collect()
 }
 
-pub fn svg(o: &Options) -> Result<(String, f32, f32), String> {
+/// A laid-out image: SVG for what goes under and over the window's shadows, which `png` paints itself.
+pub struct Drawing {
+    under: String,
+    over: String,
+    w: f32,
+    h: f32,
+    window: Rect,
+    look: frames::Look,
+}
+
+pub fn svg(o: &Options) -> Result<Drawing, String> {
     let theme = o.theme;
     let dark = theme.is_dark(o.dark);
     let fg = theme.foreground(dark);
@@ -105,12 +117,16 @@ pub fn svg(o: &Options) -> Result<(String, f32, f32), String> {
     };
     let win_w = (2.0 * st.pad_x + (gutter + cols as f32 * adv).max(28.0 * adv)).max(title_room);
     let win_h = st.bar + st.pad_top + lines.len() as f32 * st.line + st.pad_bottom;
-    let (w, h) = (win_w + 2.0 * p, win_h + 2.0 * p);
+    // The page ends on a whole pixel, with the window taking up the rest: a background that covers
+    // only part of the last row or column would leave it see-through.
+    let snap = |v: f32| (v * o.scale).ceil() / o.scale;
+    let (w, h) = (snap(win_w + 2.0 * p), snap(win_h + 2.0 * p));
+    let (win_w, win_h) = (w - 2.0 * p, h - 2.0 * p);
     let (wx, wy) = (p, p);
     let r = st.radius;
 
-    let mut s = String::new();
-    let _ = write!(s, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#);
+    let open = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#);
+    let mut s = open.clone();
 
     let cy = wy + st.bar_cy;
     let title = title.map(|text| frames::Title {
@@ -121,21 +137,11 @@ pub fn svg(o: &Options) -> Result<(String, f32, f32), String> {
         size: st.title_size,
     });
     let geom = frames::Geom { title, dark, background: o.background, w, h, padding: p, wx, wy, win_w, win_h };
-    let shadows = o.background || st.shadows_without_background;
     let (under, over) = (looks::draw(&look.under, &geom, "u"), looks::draw(&look.over, &geom, "o"));
 
     if o.background {
         s.push_str("<defs>");
         match look.background {
-            Background::Dither => {
-                // The hero's fades over its dither (.brick-hero::after); png() paints the dither underneath.
-                let bg = theme.color(dark, "--brick-background").unwrap_or(fg);
-                let _ = write!(
-                    s,
-                    r#"<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" {}/><stop offset="0.18" {}/></linearGradient><linearGradient id="bottom" x1="0" y1="1" x2="0" y2="0"><stop offset="0.06" {}/><stop offset="0.52" {}/></linearGradient>"#,
-                    bg.stop(), Rgba { a: 0.0, ..bg }.stop(), bg.stop(), Rgba { a: 0.0, ..bg }.stop()
-                );
-            }
             Background::Gradient => {
                 let from = color::parse(&theme.background.from).ok_or("bad theme background")?;
                 let to = color::parse(&theme.background.to).ok_or("bad theme background")?;
@@ -149,47 +155,22 @@ pub fn svg(o: &Options) -> Result<(String, f32, f32), String> {
                     cx - dx, cy - dy, cx + dx, cy + dy, from.stop(), to.stop()
                 );
             }
-            Background::Solid(_) | Background::Custom => {}
+            Background::Dither | Background::Solid(_) | Background::Custom => {}
         }
         s.push_str("</defs>");
         match look.background {
-            Background::Dither => {
-                let _ = write!(s, r#"<rect width="{w}" height="{h}" fill="url(#top)"/><rect width="{w}" height="{h}" fill="url(#bottom)"/>"#);
-            }
             Background::Gradient => {
                 let _ = write!(s, r#"<rect width="{w}" height="{h}" fill="url(#bg)"/>"#);
             }
             Background::Solid(c) => {
                 let _ = write!(s, r#"<rect width="{w}" height="{h}" {}/>"#, c.fill());
             }
-            Background::Custom => {}
+            Background::Dither | Background::Custom => {}
         }
     }
     s.push_str(&under);
-    if shadows && !st.shadows.is_empty() {
-        // A box-shadow is not drawn under its box, so the shadows are masked to outside the window.
-        let _ = write!(
-            s,
-            r#"<defs><mask id="outside" maskUnits="userSpaceOnUse" x="0" y="0" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="white"/><rect x="{wx}" y="{wy}" width="{win_w}" height="{win_h}" rx="{r}" fill="black"/></mask>"#
-        );
-        for (i, (_, blur, _, _)) in st.shadows.iter().enumerate() {
-            let _ = write!(
-                s,
-                r#"<filter id="s{i}" filterUnits="userSpaceOnUse" x="0" y="0" width="{w}" height="{h}"><feGaussianBlur stdDeviation="{}"/></filter>"#,
-                blur / 2.0
-            );
-        }
-        s.push_str(r#"</defs><g mask="url(#outside)">"#);
-        for (i, (dy, _, spread, c)) in st.shadows.iter().enumerate() {
-            let _ = write!(
-                s,
-                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{r}" {} filter="url(#s{i})"/>"#,
-                wx - spread, wy + dy - spread, win_w + 2.0 * spread, win_h + 2.0 * spread, c.fill()
-            );
-        }
-        s.push_str("</g>");
-    }
-
+    s.push_str("</svg>");
+    let under = std::mem::replace(&mut s, open);
     let _ = write!(s, r#"<rect x="{wx}" y="{wy}" width="{win_w}" height="{win_h}" rx="{r}" {}/>"#, st.window.fill());
     for (out, width, c) in &st.rings {
         let _ = write!(
@@ -315,58 +296,59 @@ pub fn svg(o: &Options) -> Result<(String, f32, f32), String> {
     }
 
     s.push_str("</svg>");
-    Ok((s, w, h))
+    let window = Rect { x: wx, y: wy, w: win_w, h: win_h, r };
+    Ok(Drawing { under, over: s, w, h, window, look })
 }
 
 pub fn png(o: &Options) -> Result<Vec<u8>, String> {
-    let (svg, w, h) = svg(o)?;
-    let tree = resvg::usvg::Tree::from_str(&svg, &Default::default(), &Default::default()).map_err(|e| format!("svg: {e}"))?;
-    let (pw, ph) = ((w * o.scale).ceil() as u32, (h * o.scale).ceil() as u32);
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(pw, ph).ok_or("image too large")?;
-    let dark = o.theme.is_dark(o.dark);
-    if o.background && matches!(frames::look(o.theme, dark)?.background, Background::Dither) {
-        dither(&mut pixmap, o.theme, dark, o.scale);
+    let d = svg(o)?;
+    let (pw, ph) = ((d.w * o.scale).round() as u32, (d.h * o.scale).round() as u32);
+    let mut pixmap = Pixmap::new(pw, ph).ok_or("image too large")?;
+    if o.background && matches!(d.look.background, Background::Dither) {
+        let dark = o.theme.is_dark(o.dark);
+        let bg = o.theme.color(dark, "--brick-background").unwrap_or(o.theme.foreground(dark));
+        let accent = o.theme.color(dark, "--brick-dither").or(o.theme.color(dark, "--brick-accent")).unwrap_or(o.theme.foreground(dark));
+        backdrop::dither(&mut pixmap, bg, accent, o.scale);
     }
-    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(o.scale, o.scale), &mut pixmap.as_mut());
-    pixmap.encode_png().map_err(|e| format!("png: {e}"))
-}
-
-/// The brickkit.dev hero background (www/src/components/pixel-field.tsx and heroField in
-/// www/src/routes/index.tsx): a 4x4 Bayer dither of a glow, in 3px cells, from the page color
-/// toward the brick accent.
-fn dither(pixmap: &mut resvg::tiny_skia::Pixmap, theme: &Theme, dark: bool, scale: f32) {
-    const CELL: f32 = 3.0;
-    const BAYER: [u32; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    const STEPS: [f32; 5] = [0.0, 0.14, 0.28, 0.46, 0.68];
-    let fg = theme.foreground(dark);
-    let bg = theme.color(dark, "--brick-background").unwrap_or(fg);
-    let accent = theme.color(dark, "--brick-dither").or(theme.color(dark, "--brick-accent")).unwrap_or(fg);
-    let mix = |a: u8, b: u8, t: f32| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
-    let palette = STEPS.map(|t| {
-        resvg::tiny_skia::PremultipliedColorU8::from_rgba(mix(bg.r, accent.r, t), mix(bg.g, accent.g, t), mix(bg.b, accent.b, t), 255)
-            .expect("opaque")
-    });
-    let field = |x: f32, y: f32| (-((y - 0.5) / 0.26).powi(2)).exp() * (0.25 + 0.75 * x.powf(1.4));
-    let noise = |x: u32, y: u32| ((x.wrapping_mul(0x1656_67b1) ^ y.wrapping_mul(0x27d4_eb2f)) % 1024) as f32;
-
-    let (pw, ph) = (pixmap.width(), pixmap.height());
-    let cell = CELL * scale;
-    let (cols, rows) = ((pw as f32 / cell).ceil() as u32, (ph as f32 / cell).ceil() as u32);
-    let levels = (STEPS.len() - 1) as f32;
-    let step = |x: u32, y: u32| {
-        let jitter = (noise(x, y) / 1024.0 - 0.5) * 0.06;
-        let v = (field(x as f32 / cols as f32, y as f32 / rows as f32) + jitter).clamp(0.0, 1.0) * levels;
-        let base = v.floor();
-        let threshold = (BAYER[((y & 3) * 4 + (x & 3)) as usize] as f32 + 0.5) / 16.0;
-        (if v - base > threshold { (base + 1.0).min(levels) } else { base }) as usize
-    };
-    let pixels = pixmap.pixels_mut();
-    for py in 0..ph {
-        let y = (py as f32 / cell) as u32;
-        for px in 0..pw {
-            pixels[(py * pw + px) as usize] = palette[step((px as f32 / cell) as u32, y)];
+    paint(&mut pixmap, &d.under, o.scale)?;
+    let st = &d.look.style;
+    if o.background || st.shadows_without_background {
+        let k = o.scale;
+        let Rect { x, y, w, h, r } = d.window;
+        let window = Rect { x: x * k, y: y * k, w: w * k, h: h * k, r: r * k };
+        for &(dy, blur, spread, color) in &st.shadows {
+            let shape = Rect { x: (x - spread) * k, y: (y + dy - spread) * k, w: (w + 2.0 * spread) * k, h: (h + 2.0 * spread) * k, r: r * k };
+            backdrop::shadow(&mut pixmap, window, shape, blur / 2.0 * k, color);
         }
     }
+    paint(&mut pixmap, &d.over, o.scale)?;
+    encode(&pixmap).map_err(|e| format!("png: {e}"))
+}
+
+fn paint(pixmap: &mut Pixmap, svg: &str, scale: f32) -> Result<(), String> {
+    let tree = resvg::usvg::Tree::from_str(svg, &Default::default(), &Default::default()).map_err(|e| format!("svg: {e}"))?;
+    resvg::render(&tree, Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    Ok(())
+}
+
+/// An opaque image goes out as RGB, a quarter less for the compressor to read. These images are flat
+/// colors and repeated glyphs, which deflate finds better in unfiltered rows.
+fn encode(pixmap: &Pixmap) -> Result<Vec<u8>, png::EncodingError> {
+    if pixmap.pixels().iter().any(|p| p.alpha() < 255) {
+        return pixmap.encode_png();
+    }
+    let mut rgb = vec![0; pixmap.pixels().len() * 3];
+    for (to, from) in rgb.chunks_exact_mut(3).zip(pixmap.data().chunks_exact(4)) {
+        to.copy_from_slice(&from[..3]);
+    }
+    let mut out = Vec::new();
+    let mut e = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    e.set_filter(png::Filter::NoFilter);
+    e.set_deflate_compression(png::DeflateCompression::Level(4));
+    e.write_header()?.write_image_data(&rgb)?;
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -405,6 +387,20 @@ mod tests {
     }
 
     #[test]
+    fn a_background_reaches_the_last_pixel() {
+        for theme in THEMES.iter() {
+            for scale in [1.0, 1.5, 2.0] {
+                let p = Pixmap::decode_png(&png(&Options { scale, ..opts(theme) }).unwrap()).unwrap();
+                let (w, h) = (p.width(), p.height());
+                let edge = (0..w).map(|x| (x, h - 1)).chain((0..h).map(|y| (w - 1, y)));
+                for (x, y) in edge {
+                    assert_eq!(p.pixel(x, y).unwrap().alpha(), 255, "{} at {scale}: {x},{y} of {w}x{h}", theme.id);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_font_renders() {
         for f in fonts::FONTS.iter() {
             let png = png(&Options { font: Some(f.id), line_numbers: Some(true), ..opts(&THEMES[0]) }).unwrap();
@@ -414,7 +410,7 @@ mod tests {
 
     #[test]
     fn code_is_colored_by_scope() {
-        let (svg, ..) = svg(&opts(crate::theme::find("candy").unwrap())).unwrap();
+        let Drawing { over: svg, .. } = svg(&opts(crate::theme::find("candy").unwrap())).unwrap();
         // candy dark: keyword #FF659C, string #DFD473.
         assert!(svg.contains("#ff659c"), "keyword color");
         assert!(svg.contains("#dfd473"), "string color");
@@ -422,7 +418,7 @@ mod tests {
 
     #[test]
     fn brick_uses_the_docs_palette() {
-        let (svg, ..) = svg(&opts(crate::theme::find("brick").unwrap())).unwrap();
+        let Drawing { over: svg, .. } = svg(&opts(crate::theme::find("brick").unwrap())).unwrap();
         // Dark: keywords in the accent #DA916E, strings muted #A5A59C, the rest ink #F3F3EE.
         for c in ["#da916e", "#a5a59c", "#f3f3ee"] {
             assert!(svg.contains(c), "{c}");
@@ -434,7 +430,7 @@ mod tests {
 
     fn lig(font: &str, ligatures: bool) -> String {
         let o = Options { code: LIG, font: Some(font), ligatures, ..opts(crate::theme::find("candy").unwrap()) };
-        svg(&o).unwrap().0
+        svg(&o).unwrap().over
     }
 
     #[test]
@@ -469,7 +465,7 @@ mod tests {
             v.dedup();
             v
         };
-        let (on, off) = (fills(svg(&o(true)).unwrap().0), fills(svg(&o(false)).unwrap().0));
+        let (on, off) = (fills(svg(&o(true)).unwrap().over), fills(svg(&o(false)).unwrap().over));
         assert_eq!(on, off);
         assert!(on.len() >= 3);
     }
