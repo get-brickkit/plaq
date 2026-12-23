@@ -5,11 +5,12 @@ import { family, FONTS, loadFonts, findFont } from "./plaq/fonts";
 import { LANGS, tokenize } from "./plaq/highlight";
 import { prepareLook } from "./plaq/looks";
 import { hasSecrets, maskSecrets } from "./plaq/mask";
-import { toPng, toSvg, SCALE } from "./plaq/raster";
+import { toPng, toSvg } from "./plaq/raster";
 import { canFormat, formatCode } from "./plaq/format";
 import { decodeState, encodeState } from "./share";
 import "@ui-sdk/web/menu";
-import { renderSvg, PADDINGS, type Options, type Rendered, type SizePreset } from "./plaq/render";
+import { SCALE, type SizePreset } from "./plaq/page";
+import { renderSvg, PADDINGS, type Options, type Rendered } from "./plaq/render";
 import { CUSTOM, findTheme, isDark, modes, themeKey, THEMES, type Theme } from "./plaq/theme";
 import { mountSelect } from "./select";
 import { themeIcon } from "./logos";
@@ -157,8 +158,8 @@ async function render() {
     const key = JSON.stringify([r.w, r.h, r.dither]);
     if (el.dither.dataset.key !== key) {
       el.dither.dataset.key = key;
-      el.dither.width = Math.ceil(r.w * SCALE);
-      el.dither.height = Math.ceil(r.h * SCALE);
+      el.dither.width = Math.round(r.w * SCALE);
+      el.dither.height = Math.round(r.h * SCALE);
       paintDither(el.dither, r.dither, SCALE);
     }
   }

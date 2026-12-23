@@ -118,8 +118,9 @@ pub fn svg(o: &Options) -> Result<Drawing, String> {
     let win_w = (2.0 * st.pad_x + (gutter + cols as f32 * adv).max(28.0 * adv)).max(title_room);
     let win_h = st.bar + st.pad_top + lines.len() as f32 * st.line + st.pad_bottom;
     // The page ends on a whole pixel, with the window taking up the rest: a background that covers
-    // only part of the last row or column would leave it see-through.
-    let snap = |v: f32| (v * o.scale).ceil() / o.scale;
+    // only part of the last row or column would leave it see-through. A hundredth of a pixel over is
+    // rounding noise, not a reason for one more. As pageSize() in web/src/plaq/page.ts.
+    let snap = |v: f32| (v * o.scale - 0.01).ceil() / o.scale;
     let (w, h) = (snap(win_w + 2.0 * p), snap(win_h + 2.0 * p));
     let (win_w, win_h) = (w - 2.0 * p, h - 2.0 * p);
     let (wx, wy) = (p, p);

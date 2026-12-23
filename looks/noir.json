@@ -5,7 +5,7 @@
   "under": [
     {
       "when": "background",
-      "image": {"asset": "distortion.webp", "x": 0, "y": 0, "w": "w", "h": "h", "fit": "cover"}
+      "image": {"asset": "distortion.webp", "x": 0, "y": 0, "w": "w", "h": "h + 1", "fit": "cover"}
     }
   ]
 }

@@ -3,11 +3,11 @@
 import { fill, parseColor, stop, stroke, type Rgba } from "./color";
 import { family, findFont, FONTS, fontMetrics, interMetrics, interWidth, type FontId } from "./fonts";
 import { draw, lookFor, type Look } from "./looks";
+import { pageSize, SCALE, type SizePreset } from "./page";
 import { foreground, isDark, themeColor, type Theme } from "./theme";
 import type { Geom } from "./expr";
 
 export const PADDINGS = [16, 32, 64, 128] as const;
-export type SizePreset = "auto" | "x" | "square";
 const LETTER_SPACING = 0.1;
 /** The Brick knot, from www/public/brand/logo.svg (viewBox 0 0 1254 1254). */
 export const LOGO = [
@@ -31,6 +31,8 @@ export interface Options {
   highlight?: [number, number][];
   font?: string;
   size?: SizePreset;
+  /** Pixels per CSS pixel of the image this is for: the page ends on a whole one. SCALE when unset. */
+  scale?: number;
   /** @font-face rules to inline, for export. */
   fontCss?: string;
   /** Programming ligatures (OpenType calt and liga) in the code; on unless false. */
@@ -82,15 +84,9 @@ export function renderSvg(o: Options): Rendered {
   // Room right of the title: the label and its inset after a 12px gap, as ray.so's flex header leaves.
   const right = label ? 12 + label.w + label.inset : 14;
   const titleRoom = st.titleX !== null ? st.titleX + titleW + right : Math.max(2 * 92 + titleW, titleW + 2 * right);
-  const winW = Math.max(2 * st.padX + Math.max(gutter + cols * adv, 28 * adv), titleRoom);
-  const winH = st.bar + st.padTop + rows.length * st.line + st.padBottom;
-  let w = winW + 2 * p;
-  let h = winH + 2 * p;
-  if (o.size === "x" || o.size === "square") {
-    const ratio = o.size === "x" ? 16 / 9 : 1;
-    if (w / h < ratio) w = h * ratio;
-    else h = w / ratio;
-  }
+  const minW = Math.max(2 * st.padX + Math.max(gutter + cols * adv, 28 * adv), titleRoom);
+  const minH = st.bar + st.padTop + rows.length * st.line + st.padBottom;
+  const { w, h, winW, winH } = pageSize(minW, minH, p, o.size ?? "auto", o.scale ?? SCALE);
   const wx = (w - winW) / 2;
   const wy = (h - winH) / 2;
   const r = st.radius;
