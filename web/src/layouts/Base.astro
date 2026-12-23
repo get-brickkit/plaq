@@ -48,6 +48,15 @@ const og = `${site}/og.png`;
 		<meta name="twitter:creator" content="@chandra_7852" />
 		{jsonld && <script type="application/ld+json" set:html={JSON.stringify(jsonld)} />}
 		<ClientRouter />
+		{/* Our own Umami counts page views, without cookies. A share link has the code in its hash, which stays here. */}
+		<script
+			is:inline
+			defer
+			src="https://unami.rega.run/script.js"
+			data-website-id="3d2509bf-bb33-4d71-b8e1-a2f2f9b87844"
+			data-domains="plaq.brickkit.dev"
+			data-exclude-hash="true"
+			data-exclude-search="true"></script>
 	</head>
 	<body>
 		<header class="appbar" transition:persist="top-bar">
