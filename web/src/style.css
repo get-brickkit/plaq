@@ -21,13 +21,13 @@
 @font-face{font-family:"plaq-space-mono";font-weight:700;font-display:swap;src:url(../../fonts/space-mono-700.ttf) format("truetype")}
 
 :root {
-  --bg: #161615;
-  --card: #1b1b19;
+  --bg: #0C0C0D;
+  --card: #121213;
   --ink: #f3f3ee;
-  --muted: #a5a59c;
-  --border: #373730;
+  --muted: #a19f9a;
+  --border: #29292C;
   --accent: #da916e;
-  --accent-ink: #161615;
+  --accent-ink: #0C0C0D;
   --mono: "plaq-geist-mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: "plaq-inter", ui-sans-serif, system-ui, sans-serif;
   --measure: 1120px;

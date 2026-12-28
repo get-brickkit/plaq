@@ -1,7 +1,7 @@
 {
 	"name": "brick",
 	"type": "dark",
-	"colors": { "editor.background": "#1b1b19", "editor.foreground": "#f3f3ee" },
+	"colors": { "editor.background": "#121213", "editor.foreground": "#f3f3ee" },
 	"tokenColors": [
 		{ "scope": ["comment", "punctuation.definition.comment"], "settings": { "foreground": "#8a8a80" } },
 		{ "scope": ["keyword", "storage", "keyword.operator.new", "support.type.primitive"], "settings": { "foreground": "#da916e" } },
@@ -10,6 +10,6 @@
 		{ "scope": ["entity.name.function", "support.function", "meta.function-call"], "settings": { "foreground": "#f3f3ee" } },
 		{ "scope": ["entity.name.type", "entity.name.class", "support.type", "support.class"], "settings": { "foreground": "#d9b8a4" } },
 		{ "scope": ["variable.other.property", "support.type.property-name", "meta.object-literal.key", "entity.name.tag"], "settings": { "foreground": "#d9b8a4" } },
-		{ "scope": ["punctuation", "meta.brace"], "settings": { "foreground": "#a5a59c" } }
+		{ "scope": ["punctuation", "meta.brace"], "settings": { "foreground": "#a19f9a" } }
 	]
 }

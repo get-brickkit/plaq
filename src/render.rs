@@ -420,8 +420,8 @@ mod tests {
     #[test]
     fn brick_uses_the_docs_palette() {
         let Drawing { over: svg, .. } = svg(&opts(crate::theme::find("brick").unwrap())).unwrap();
-        // Dark: keywords in the accent #DA916E, strings muted #A5A59C, the rest ink #F3F3EE.
-        for c in ["#da916e", "#a5a59c", "#f3f3ee"] {
+        // Dark: keywords in the accent #DA916E, strings muted #A19F9A, the rest ink #F3F3EE.
+        for c in ["#da916e", "#a19f9a", "#f3f3ee"] {
             assert!(svg.contains(c), "{c}");
         }
         assert!(!svg.contains(r#"rx="18""#), "the docs window has square corners");

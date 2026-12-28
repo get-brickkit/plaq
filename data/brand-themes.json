@@ -2,18 +2,18 @@
  {
   "id": "brick",
   "name": "Brick",
-  "background": { "from": "#161615", "to": "#DA916E" },
+  "background": { "from": "#0C0C0D", "to": "#DA916E" },
   "font": "geist-mono",
   "frame": "brick",
   "watermark": true,
   "syntax": {
    "dark": {
     "--ray-foreground": "#F3F3EE",
-    "--brick-muted": "#A5A59C",
+    "--brick-muted": "#A19F9A",
     "--brick-accent": "#DA916E",
-    "--brick-background": "#161615",
-    "--brick-card": "#1B1B19",
-    "--brick-border": "#373730",
+    "--brick-background": "#0C0C0D",
+    "--brick-card": "#121213",
+    "--brick-border": "#29292C",
     "--brick-shadow": "rgba(0, 0, 0, 0.45)"
    },
    "light": {
